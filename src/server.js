@@ -5,7 +5,7 @@ const {connection, Product, StockBatch, StockMovement } = require('./models/_rel
 
 
 let host =process.env.HOST;
-let porta = process.env.PORT;
+let porta = process.env.PORT || 8000;
 
 app.listen(porta,host,()=>{
     console.log(`servidor ${host} rodando na porta ${porta}`);

@@ -27,7 +27,7 @@ StockMovement.init(
       },
     },
     type: {
-      type: DataTypes.ENUM("Entrada", "Venda", "Saida"),
+      type: DataTypes.ENUM("Entrada", "Venda", "Perda"),
       allowNull: false,
     },
     quantity: {

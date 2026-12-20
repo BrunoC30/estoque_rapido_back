@@ -5,6 +5,6 @@ const router = express.Router();
 const stockMovementController = new StockMovementController();
 
 router.post("/entrada", stockMovementController.registrarEntrada);
-router.post("/venda", stockMovementController.registrarVenda);
+router.post("/saida", stockMovementController.registrarVenda);
 
 module.exports = router;
