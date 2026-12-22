@@ -1,3 +1,4 @@
+const { Op } = require('sequelize');
 const produtoModel = require('../models/ProductModel');
 const uploadBufferToCloudinary = require('../services/cloudnary');
 //ESTE vai ser responsável pelo CRUD de tipo de produto
@@ -34,8 +35,29 @@ class ProductController {
             return res.status(status).json({ error: message });
         }
     }
-    async obterTodos(req,res){
+    async obterTodos(req, res) {
+        try {
+            const { nome, categoria } = req.query;
+            const where = {};
 
+            if (nome) {
+                where.name = { [Op.iLike]: `%${nome}%` };
+            }
+
+            if (categoria) {
+                where.category = categoria;
+            }
+
+            const produtos = await produtoModel.findAll({
+                where,
+                order: [["name", "ASC"]],
+            });
+
+            return res.status(200).json(produtos);
+        } catch (error) {
+            console.error("Erro ao consultar produtos:", error);
+            return res.status(500).json({ error: "Não foi possível consultar os produtos." });
+        }
     }
     async obterProdutoId(req,res){
          try{

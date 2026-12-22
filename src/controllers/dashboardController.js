@@ -1,6 +1,7 @@
 const Product = require("../models/ProductModel.js");
 const StockBatch = require("../models/StockBatchModel.js");
 const StockMovement = require("../models/StockMovement.js");
+const { Op } = require("sequelize");
 
 class DashboardController {
 
@@ -53,14 +54,42 @@ class DashboardController {
                 include: [{
                     model: Product,
                     as: "product",
-                    attributes: ["id", "name"],
+                    attributes: ["id", "name", "img_url"],
                 }],
                 order: [["created_at", "DESC"]],
+                limit: 2,
             });
 
             res.status(200).json({ historico });
         } catch (e) {
             res.status(500).json({ e: "Falha ao consultar histórico de movimentações" });
+        }
+    }
+    async historicoMovimentacoesMes(req, res) {
+        try {
+            const agora = new Date();
+            const inicioDoMes = new Date(agora.getFullYear(), agora.getMonth(), 1);
+            const inicioDoProximoMes = new Date(agora.getFullYear(), agora.getMonth() + 1, 1);
+            const historico = await StockMovement.findAll({
+                attributes: ["id", "type", "quantity", "unit_price", "created_at"],
+                where: {
+                    created_at: {
+                        [Op.gte]: inicioDoMes,
+                        [Op.lt]: inicioDoProximoMes,
+                    },
+                },
+                include: [{
+                    model: Product,
+                    as: "product",
+                    attributes: ["id", "name"],
+                }],
+                order: [["created_at", "DESC"]],
+            });
+
+            return res.status(200).json({ historico });
+        } catch (error) {
+            console.error("Erro ao consultar histórico mensal:", error);
+            return res.status(500).json({ error: "Não foi possível consultar o histórico do mês." });
         }
     }
     async semaforoValidade(req, res) {
@@ -86,37 +115,42 @@ class DashboardController {
             return status
         }
         try{
-        //array bruto com os lotes
-        const lotes = await StockBatch.findAll({ attributes: ["id", "product_id", "expires_at", "quantity"], raw: true });
-        const semaforo = {
-            ok: { qtd: 0, prd_Ids: [] },
-            prox: { qtd: 0, prd_Ids: [] },
-            venc: { qtd: 0, prd_Ids: [] }
-        }
+            const [lotes, produtos] = await Promise.all([
+                StockBatch.findAll({
+                    attributes: ["id", "product_id", "expires_at", "quantity"],
+                    raw: true,
+                }),
+                Product.findAll({
+                    attributes: ["id", "name"],
+                    raw: true,
+                }),
+            ]);
+            const nomePorProdutoId = new Map(produtos.map((produto) => [produto.id, produto.name]));
+            const semaforo = {
+                ok: { qtd: 0, prd_Ids: [], lotes: [] },
+                prox: { qtd: 0, prd_Ids: [], lotes: [] },
+                venc: { qtd: 0, prd_Ids: [], lotes: [] },
+            };
 
-        for (const obj of lotes) {
-            let data_venc = obj.expires_at;
-            let diferenca = daysUntilExpiration(data_venc);
-            let corStatus = checarStatus(diferenca);
+            for (const lote of lotes) {
+                if (!lote.expires_at) continue;
 
-            if (corStatus == 'green') {
-                semaforo.ok['qtd'] += obj.quantity; //conta quantos tem
-                semaforo.ok['prd_Ids'].push(obj.product_id);
-
-            } else if (corStatus == 'yellow') {
-                semaforo.prox['qtd'] += obj.quantity; //conta quantos tem
-                semaforo.prox['prd_Ids'].push(obj.product_id);
-
-            } else {
-                semaforo.venc['qtd'] += obj.quantity; //conta quantos tem
-                semaforo.venc['prd_Ids'].push(obj.product_id);
+                const diasParaVencer = daysUntilExpiration(lote.expires_at);
+                const status = checarStatus(diasParaVencer);
+                const chave = status === "green" ? "ok" : status === "yellow" ? "prox" : "venc";
+                semaforo[chave].qtd += lote.quantity;
+                semaforo[chave].prd_Ids.push(lote.product_id);
+                semaforo[chave].lotes.push({
+                    ...lote,
+                    product_name: nomePorProdutoId.get(lote.product_id) || "Produto",
+                });
             }
-        }
 
-        res.status(200).json({semaforo});
-    }catch(e){
-        res.status(500).json({e:"Falha ao calcular semaforo"})
-    }
+            res.status(200).json({ semaforo });
+        } catch (e) {
+            console.error("Falha ao calcular semáforo:", e);
+            res.status(500).json({ e: "Falha ao calcular semáforo" });
+        }
     }
 }
 
